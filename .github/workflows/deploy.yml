@@ -33,7 +33,11 @@ jobs:
       - name: Build Web
         # Wir entfernen --web-renderer, da dies in neueren Versionen automatisch optimiert wird
         # und oft zu 'Exit Code 64' (Usage Error) führt.
-        run: flutter build web --release --base-href "/self_examintion/"
+        # --no-web-resources-cdn: Engine nicht von Google (gstatic.com) laden.
+        run: flutter build web --release --no-web-resources-cdn --base-href "/self_examintion/"
+
+      - name: Host fonts ourselves (no requests to Google)
+        run: python3 scripts/fetch_web_fonts.py "$FLUTTER_ROOT" build/web
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

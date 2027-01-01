@@ -16,7 +16,10 @@ flutter pub get
 # 3. Flutter Web Build ausführen
 # Wir lassen --web-renderer weg, da Flutter (3.27+) dies automatisch optimiert.
 echo "🏗️ Erstelle optimierten Web-Build (PWA)..."
-flutter build web --release --base-href "/self_examintion/"
+flutter build web --release --no-web-resources-cdn --base-href "/self_examintion/"
+
+# Schriften selbst hosten, damit Besucher nichts von Google laden
+python3 scripts/fetch_web_fonts.py "$(dirname "$(dirname "$(readlink -f "$(which flutter)")")")" build/web
 
 echo "✅ Build abgeschlossen!"
 echo "------------------------------------------------------"
