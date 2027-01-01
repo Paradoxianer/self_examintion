@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:self_examination/localizations/app_localizations.dart';
 import 'package:self_examination/models/assessment_entry.dart';
 import 'package:self_examination/utils/assessment_calculator.dart';
 import 'package:self_examination/utils/globals.dart';
 import 'package:self_examination/utils/local_storage.dart';
+import 'package:self_examination/widgets/notes_carousel.dart';
 
 /// Defines the available time intervals for chart filtering.
 enum TimeRange { twoDays, week, month, year, all }
@@ -22,6 +22,9 @@ class ChartControlWidget extends StatelessWidget {
   final Function(bool next) onNavigateTime;
   final VoidCallback onTodayPressed;
   final bool showAverage;
+  /// Entries whose notes are emphasized and scrolled into view (#60).
+  final Set<String> highlightedEntryIds;
+  final ValueChanged<String>? onNoteTap;
 
   const ChartControlWidget({
     super.key,
@@ -35,6 +38,8 @@ class ChartControlWidget extends StatelessWidget {
     required this.onNavigateTime,
     required this.onTodayPressed,
     this.showAverage = false,
+    this.highlightedEntryIds = const {},
+    this.onNoteTap,
   });
 
   /// The subset of [assessmentHistory] that falls within the currently
@@ -156,10 +161,7 @@ class ChartControlWidget extends StatelessWidget {
             qIndex < entry.questionNotes.length &&
             entry.questionNotes[qIndex] != null &&
             entry.questionNotes[qIndex]!.isNotEmpty)
-        .map((entry) => {
-              'date': entry.timestamp,
-              'note': entry.questionNotes[qIndex]!,
-            })
+        .map((entry) => (entryId: entry.id, date: entry.timestamp, text: entry.questionNotes[qIndex]!))
         .toList();
 
     return Card(
@@ -215,7 +217,12 @@ class ChartControlWidget extends StatelessWidget {
             ],
           ),
           if (isSelected && questionNotes.isNotEmpty)
-            _buildNotesCarousel(context, questionNotes, color, 62),
+            NotesCarousel(
+              notes: questionNotes,
+              color: color,
+              highlightedEntryIds: highlightedEntryIds,
+              onNoteTap: onNoteTap,
+            ),
         ],
       ),
     );
@@ -227,10 +234,7 @@ class ChartControlWidget extends StatelessWidget {
 
     final generalNotes = visibleHistory
         .where((entry) => entry.note != null && entry.note!.isNotEmpty)
-        .map((entry) => {
-              'date': entry.timestamp,
-              'note': entry.note!,
-            })
+        .map((entry) => (entryId: entry.id, date: entry.timestamp, text: entry.note!))
         .toList();
 
     return Card(
@@ -282,7 +286,12 @@ class ChartControlWidget extends StatelessWidget {
             ],
           ),
           if (isSelected && generalNotes.isNotEmpty)
-            _buildNotesCarousel(context, generalNotes, color, 62),
+            NotesCarousel(
+              notes: generalNotes,
+              color: color,
+              highlightedEntryIds: highlightedEntryIds,
+              onNoteTap: onNoteTap,
+            ),
         ],
       ),
     );
@@ -366,126 +375,6 @@ class ChartControlWidget extends StatelessWidget {
         padding: const EdgeInsets.all(6.0),
         child: Icon(icon, size: 24, color: color),
       ),
-    );
-  }
-
-  Widget _buildNotesCarousel(BuildContext context, List<Map<String, dynamic>> notes, Color color, double leftPadding) {
-    return SizedBox(
-      height: 75,
-      child: ListView.builder(
-        reverse: true, 
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.fromLTRB(16, 0, leftPadding, 8),
-        itemCount: notes.length,
-        itemBuilder: (context, index) {
-          final noteData = notes[notes.length - 1 - index];
-          final DateTime date = noteData['date'];
-          final String noteText = noteData['note'];
-
-          return Container(
-            width: 200,
-            margin: const EdgeInsets.only(left: 8),
-            child: Card(
-              elevation: 0,
-              color: color.withValues(alpha: 0.05),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-                side: BorderSide(color: color.withValues(alpha: 0.2)),
-              ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => _showNoteDetailDialog(context, date, noteText, color),
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        DateFormat('dd.MM.yy').format(date),
-                        style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: color),
-                      ),
-                      const SizedBox(height: 2),
-                      Expanded(
-                        child: Text(
-                          noteText,
-                          style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _showNoteDetailDialog(BuildContext context, DateTime date, String note, Color color) {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Color.alphaBlend(
-                color.withValues(alpha: 0.05),
-                Theme.of(context).cardColor,
-              ),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: color.withValues(alpha: 0.3), width: 1.5),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  blurRadius: 15,
-                  spreadRadius: 2,
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      DateFormat('dd.MM.yy').format(date),
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 20),
-                      onPressed: () => Navigator.pop(context),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Text(
-                      note,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontStyle: FontStyle.italic,
-                        color: Colors.black,
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:self_examination/localizations/app_localizations.dart';
 import 'package:self_examination/models/assessment_entry.dart';
 import 'package:self_examination/screens/chart_screen.dart';
 import 'package:self_examination/utils/local_storage.dart';
+import 'package:self_examination/widgets/notes_carousel.dart';
 import 'package:self_examination/widgets/time_chart_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -84,5 +85,26 @@ void main() {
     await openChart(tester, range: 'TimeRange.week', page: 1);
     final bars = tester.widget<BarChart>(find.byType(BarChart)).data.barGroups;
     expect(bars.first.barRods.map((r) => r.toY), everyElement(greaterThan(0)));
+  });
+
+  testWidgets('Tapping a chart point highlights its note and vice versa (#60)', (tester) async {
+    await openChart(tester, range: 'TimeRange.all');
+    Set<String> chartHighlight() => tester.widget<TimeChartWidget>(find.byType(TimeChartWidget)).highlightedEntryIds;
+    Set<String> noteHighlight() => tester.widget<NotesCarousel>(find.byType(NotesCarousel).first).highlightedEntryIds;
+
+    // Left edge of the plot area (padding 16 + axis titles 40) = oldest entry.
+    final Offset oldestPoint = tester.getTopLeft(find.byType(LineChart)) + const Offset(42, 120);
+    await tester.tapAt(oldestPoint);
+    await settle(tester);
+    expect(noteHighlight(), {'previous week'});
+
+    await tester.tapAt(oldestPoint);
+    await settle(tester);
+    expect(noteHighlight(), isEmpty);
+
+    // The carousel has scrolled to the oldest note, so that one is visible.
+    await tester.tap(find.text('previous week'));
+    await settle(tester);
+    expect(chartHighlight(), {'previous week'});
   });
 }

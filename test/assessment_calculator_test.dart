@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:self_examination/models/assessment_entry.dart';
 import 'package:self_examination/utils/assessment_calculator.dart';
 import 'package:self_examination/widgets/chart_control_widget.dart';
 
@@ -29,6 +30,24 @@ void main() {
 
       test('escapeCsvField should handle commas by keeping them (semicolon is the separator)', () {
         expect(AssessmentCalculator.escapeCsvField("Hello, World"), "Hello, World");
+      });
+    });
+
+    group('Timeline groups', () {
+      AssessmentEntry entry(int day, List<double> values) => AssessmentEntry(
+          timestamp: DateTime(2024, 1, 1).add(Duration(days: day)), questionSet: 'A', values: values, questionNotes: []);
+
+      test('every entry belongs to exactly one point', () {
+        final history = List.generate(37, (i) => entry(i, [0.5]));
+        final groups = AssessmentCalculator.groupForTimeline(history, TimeRange.all, DateTime(2024));
+        expect(groups.length, 10);
+        expect(groups.expand((g) => g).toList(), history);
+      });
+
+      test('averages entries with different question counts', () {
+        final average = AssessmentCalculator.averageEntry([entry(0, [0.2, 0.4]), entry(1, [0.4]), entry(2, [-1.0])]);
+        expect(average.values[0], closeTo(0.3, 1e-9));
+        expect(average.values[1], 0.4);
       });
     });
 

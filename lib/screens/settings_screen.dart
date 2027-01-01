@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:self_examination/localizations/app_localizations.dart';
-import 'package:self_examination/utils/globals.dart';
 import 'package:self_examination/utils/local_storage.dart';
 import 'package:self_examination/utils/security_service.dart';
 import 'package:self_examination/utils/export_service.dart';

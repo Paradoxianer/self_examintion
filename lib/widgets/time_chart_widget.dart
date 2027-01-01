@@ -12,6 +12,10 @@ class TimeChartWidget extends StatelessWidget {
   final List<bool> selectedQuestions;
   final TimeRange currentTimeRange;
   final DateTime referenceDate;
+  /// Entries whose data point is emphasized (#60).
+  final Set<String> highlightedEntryIds;
+  /// Called with the ids of all entries behind a tapped data point.
+  final ValueChanged<Set<String>>? onPointTap;
 
   const TimeChartWidget({
     super.key,
@@ -19,6 +23,8 @@ class TimeChartWidget extends StatelessWidget {
     required this.selectedQuestions,
     required this.currentTimeRange,
     required this.referenceDate,
+    this.highlightedEntryIds = const {},
+    this.onPointTap,
   });
 
   @override
@@ -29,17 +35,12 @@ class TimeChartWidget extends StatelessWidget {
     final start = AssessmentCalculator.getPeriodStart(referenceDate, currentTimeRange);
     final end = AssessmentCalculator.getPeriodEnd(referenceDate, currentTimeRange);
     
-    List<AssessmentEntry> displayHistory;
-    if (currentTimeRange == TimeRange.year) {
-      displayHistory = AssessmentCalculator.aggregateByMonth(assessmentHistory, referenceDate.year);
-    } else if (currentTimeRange == TimeRange.all) {
-      displayHistory = AssessmentCalculator.aggregate(assessmentHistory, 10);
-    } else {
-      displayHistory = assessmentHistory.where((entry) => 
-        entry.timestamp.isAfter(start.subtract(const Duration(seconds: 1))) &&
-        entry.timestamp.isBefore(end.add(const Duration(seconds: 1)))
-      ).toList();
-    }
+    final groups = AssessmentCalculator.groupForTimeline(assessmentHistory, currentTimeRange, referenceDate);
+    final displayHistory = groups.map(AssessmentCalculator.averageEntry).toList();
+    final Set<int> highlightedPoints = {
+      for (int i = 0; i < groups.length; i++)
+        if (groups[i].any((entry) => highlightedEntryIds.contains(entry.id))) i,
+    };
 
     if (displayHistory.isEmpty) return Center(child: Text(localization.noData));
 
@@ -66,7 +67,24 @@ class TimeChartWidget extends StatelessWidget {
           maxX: adjustedMaxX,
           minY: 0,
           maxY: 1.05,
+          extraLinesData: ExtraLinesData(
+            verticalLines: [
+              for (final i in highlightedPoints)
+                VerticalLine(
+                  x: displayHistory[i].timestamp.millisecondsSinceEpoch.toDouble(),
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.5),
+                  strokeWidth: 2,
+                  dashArray: const [4, 4],
+                ),
+            ],
+          ),
           lineTouchData: LineTouchData(
+            touchCallback: (event, response) {
+              final spots = response?.lineBarSpots;
+              if (event is! FlTapUpEvent || spots == null || spots.isEmpty) return;
+              // Every line has one spot per group, so the index identifies it.
+              onPointTap?.call(groups[spots.first.spotIndex].map((entry) => entry.id).toSet());
+            },
             touchTooltipData: LineTouchTooltipData(
               getTooltipColor: (spot) => Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.95),
               fitInsideHorizontally: true,
@@ -114,7 +132,7 @@ class TimeChartWidget extends StatelessWidget {
               },
             ),
           ),
-          lineBarsData: _buildBars(context, displayHistory),
+          lineBarsData: _buildBars(context, displayHistory, highlightedPoints),
           titlesData: FlTitlesData(
             rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
             topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -144,7 +162,7 @@ class TimeChartWidget extends StatelessWidget {
     );
   }
 
-  List<LineChartBarData> _buildBars(BuildContext context, List<AssessmentEntry> history) {
+  List<LineChartBarData> _buildBars(BuildContext context, List<AssessmentEntry> history, Set<int> highlightedPoints) {
     if (history.isEmpty) return [];
     final localization = AppLocalizations.of(context)!;
     final List<LineChartBarData> bars = [];
@@ -164,7 +182,7 @@ class TimeChartWidget extends StatelessWidget {
         dotData: FlDotData(
           show: true,
           getDotPainter: (spot, percent, barData, index) => FlDotCirclePainter(
-            radius: 3, color: Colors.white, strokeWidth: 2, strokeColor: Colors.red,
+            radius: highlightedPoints.contains(index) ? 6 : 3, color: Colors.white, strokeWidth: 2, strokeColor: Colors.red,
           ),
         ),
       ));
@@ -188,7 +206,7 @@ class TimeChartWidget extends StatelessWidget {
           dotData: FlDotData(
             show: true,
             getDotPainter: (spot, percent, barData, index) => FlDotCirclePainter(
-              radius: 2, color: color, strokeWidth: 1, strokeColor: Colors.white,
+              radius: highlightedPoints.contains(index) ? 5 : 2, color: color, strokeWidth: 1, strokeColor: Colors.white,
             ),
           ),
         ));

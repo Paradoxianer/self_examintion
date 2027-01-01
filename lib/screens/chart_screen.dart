@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:self_examination/localizations/app_localizations.dart';
 import 'package:self_examination/models/assessment_entry.dart';
@@ -35,6 +36,8 @@ class _ChartScreenState extends State<ChartScreen> {
   TimeRange _currentTimeRange = TimeRange.all;
   DateTime? _referenceDate;
   int _currentPage = 0;
+  /// Links a chart point and its notes; set by tapping either one (#60).
+  Set<String> _highlightedEntryIds = {};
 
   @override
   void initState() {
@@ -84,6 +87,7 @@ class _ChartScreenState extends State<ChartScreen> {
 
     setState(() {
       _datesOutdated = false;
+      _highlightedEntryIds = {};
       if (authorChanged) {
         _author = author;
         _selectedQuestions = [];
@@ -199,6 +203,10 @@ class _ChartScreenState extends State<ChartScreen> {
                 selectedQuestions: _selectedQuestions,
                 currentTimeRange: data.range,
                 referenceDate: data.referenceDate,
+                highlightedEntryIds: _highlightedEntryIds,
+                // Tapping the highlighted point again clears it.
+                onPointTap: (ids) =>
+                    setState(() => _highlightedEntryIds = setEquals(ids, _highlightedEntryIds) ? {} : ids),
               ),
               ComparisonChartWidget(
                 availableDates: data.availableDates,
@@ -280,6 +288,8 @@ class _ChartScreenState extends State<ChartScreen> {
       currentTimeRange: data.range,
       referenceDate: data.referenceDate,
       showAverage: true,
+      highlightedEntryIds: _highlightedEntryIds,
+      onNoteTap: (id) => setState(() => _highlightedEntryIds = {id}),
       onQuestionToggle: (index, value) {
         setState(() => _selectedQuestions[index] = value);
         _saveSettings();

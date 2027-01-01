@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:self_examination/models/assessment_entry.dart';
 import 'package:self_examination/data/self_assesment_questions.dart';
 import 'package:self_examination/widgets/chart_control_widget.dart';
@@ -28,63 +29,74 @@ class AssessmentCalculator {
     return count > 0 ? sum / count : 0.0;
   }
 
-  /// Generic aggregation function that splits a history into a fixed number of data points.
-  /// Used for long-term views like "All Time" to keep the chart readable.
-  static List<AssessmentEntry> aggregate(List<AssessmentEntry> history, int divisions) {
-    if (history.isEmpty) return [];
-    if (history.length <= divisions) return history;
-
-    List<AssessmentEntry> aggregated = [];
-    // We group by an approximate index range to get exactly 'divisions' points
-    double step = history.length / divisions;
-
-    for (int i = 0; i < divisions; i++) {
-      int startIdx = (i * step).floor();
-      int endIdx = ((i + 1) * step).floor();
-      if (endIdx > history.length) endIdx = history.length;
-      
-      List<AssessmentEntry> batch = history.sublist(startIdx, endIdx);
-      if (batch.isEmpty) continue;
-
-      int questionCount = batch.first.values.length;
-      List<double> avgValues = List.filled(questionCount, 0.0);
-      List<int> counts = List.filled(questionCount, 0);
-
-      for (var entry in batch) {
-        for (int q = 0; q < questionCount; q++) {
-          if (entry.values[q] != -1.0) {
-            avgValues[q] += entry.values[q];
-            counts[q]++;
-          }
-        }
-      }
-
-      for (int q = 0; q < questionCount; q++) {
-        avgValues[q] = counts[q] > 0 ? avgValues[q] / counts[q] : -1.0;
-      }
-
-      aggregated.add(AssessmentEntry(
-        timestamp: batch[batch.length ~/ 2].timestamp, // Middle timestamp of the batch
-        questionSet: batch.first.questionSet,
-        values: avgValues,
-        questionNotes: List.filled(questionCount, null),
-        note: null
-      ));
+  /// Splits [history] into the groups that each become one timeline point:
+  /// one per month for a year, at most ten for "all", else one per entry.
+  /// Keeping the members allows mapping a point back to its notes (#60).
+  static List<List<AssessmentEntry>> groupForTimeline(
+      List<AssessmentEntry> history, TimeRange range, DateTime referenceDate) {
+    switch (range) {
+      case TimeRange.year:
+        return _groupByMonth(history, referenceDate.year);
+      case TimeRange.all:
+        return _split(history, 10);
+      case TimeRange.twoDays:
+      case TimeRange.week:
+      case TimeRange.month:
+        final start = getPeriodStart(referenceDate, range);
+        final end = getPeriodEnd(referenceDate, range);
+        return [
+          for (final entry in history)
+            if (!entry.timestamp.isBefore(start) && !entry.timestamp.isAfter(end)) [entry],
+        ];
     }
-    return aggregated;
   }
 
+  /// Generic aggregation function that splits a history into a fixed number of data points.
+  /// Used for long-term views like "All Time" to keep the chart readable.
+  static List<AssessmentEntry> aggregate(List<AssessmentEntry> history, int divisions) =>
+      _split(history, divisions).map(averageEntry).toList();
+
   /// Specific aggregation for months in a year.
-  static List<AssessmentEntry> aggregateByMonth(List<AssessmentEntry> history, int year) {
-    List<AssessmentEntry> monthly = [];
-    for (int m = 1; m <= 12; m++) {
-      final entries = history.where((e) => e.timestamp.year == year && e.timestamp.month == m).toList();
-      if (entries.isNotEmpty) {
-        // Aggregate all entries of this month into one single point
-        monthly.add(aggregate(entries, 1).first);
-      }
+  static List<AssessmentEntry> aggregateByMonth(List<AssessmentEntry> history, int year) =>
+      _groupByMonth(history, year).map(averageEntry).toList();
+
+  static List<List<AssessmentEntry>> _split(List<AssessmentEntry> history, int divisions) {
+    if (history.length <= divisions) return [for (final entry in history) [entry]];
+    final double step = history.length / divisions;
+    return [
+      for (int i = 0; i < divisions; i++)
+        history.sublist((i * step).floor(), i == divisions - 1 ? history.length : ((i + 1) * step).floor()),
+    ];
+  }
+
+  static List<List<AssessmentEntry>> _groupByMonth(List<AssessmentEntry> history, int year) {
+    final months = List.generate(12, (_) => <AssessmentEntry>[]);
+    for (final entry in history) {
+      if (entry.timestamp.year == year) months[entry.timestamp.month - 1].add(entry);
     }
-    return monthly;
+    return months.where((month) => month.isNotEmpty).toList();
+  }
+
+  /// Merges a non-empty group into one entry holding the average per question.
+  static AssessmentEntry averageEntry(List<AssessmentEntry> group) {
+    if (group.length == 1) return group.first;
+
+    // Entries can differ in length if a question set was changed over time.
+    final int questionCount = group.map((e) => e.values.length).reduce(max);
+    final List<double> averages = List.generate(questionCount, (q) {
+      final answered = [
+        for (final entry in group)
+          if (q < entry.values.length && entry.values[q] != -1.0) entry.values[q],
+      ];
+      return answered.isEmpty ? -1.0 : answered.reduce((a, b) => a + b) / answered.length;
+    });
+
+    return AssessmentEntry(
+      timestamp: group[group.length ~/ 2].timestamp, // Middle timestamp of the group
+      questionSet: group.first.questionSet,
+      values: averages,
+      questionNotes: List.filled(questionCount, null),
+    );
   }
 
   static DateTime getPeriodStart(DateTime d, TimeRange range) {
