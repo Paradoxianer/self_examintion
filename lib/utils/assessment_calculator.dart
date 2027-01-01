@@ -100,10 +100,10 @@ class AssessmentCalculator {
   static DateTime getPeriodEnd(DateTime d, TimeRange range) {
     final start = getPeriodStart(d, range);
     switch (range) {
-      case TimeRange.twoDays: return DateTime(d.year, d.month, d.day, 23, 59, 59);
-      case TimeRange.week: return DateTime(start.year, start.month, start.day + 6, 23, 59, 59);
-      case TimeRange.month: return DateTime(d.year, d.month + 1, 0, 23, 59, 59);
-      case TimeRange.year: return DateTime(d.year, 12, 31, 23, 59, 59);
+      case TimeRange.twoDays: return DateTime(d.year, d.month, d.day, 23, 59, 59, 999, 999);
+      case TimeRange.week: return DateTime(start.year, start.month, start.day + 6, 23, 59, 59, 999, 999);
+      case TimeRange.month: return DateTime(d.year, d.month + 1, 0, 23, 59, 59, 999, 999);
+      case TimeRange.year: return DateTime(d.year, 12, 31, 23, 59, 59, 999, 999);
       case TimeRange.all: return DateTime.now();
     }
   }

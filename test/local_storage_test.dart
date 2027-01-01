@@ -127,6 +127,17 @@ void main() {
       expect(inRange.first.questionNotes.first, 'inside range');
     });
 
+    test('loadAssessmentTimestamps returns sorted dates of the current author only', () async {
+      AssessmentEntry entry(String set, DateTime t) =>
+          AssessmentEntry(timestamp: t, questionSet: set, values: [0.5], questionNotes: [null]);
+      await storage.saveAssessmentEntry(entry('A', DateTime(2024, 2, 1)));
+      await storage.saveAssessmentEntry(entry('A', DateTime(2024, 1, 1)));
+      await storage.saveAssessmentEntry(entry('B', DateTime(2024, 3, 1)));
+
+      storage.setCurrentAuthor('A');
+      expect(await storage.loadAssessmentTimestamps(), [DateTime(2024, 1, 1), DateTime(2024, 2, 1)]);
+    });
+
     test('Setting and getting bool list', () async {
       final values = [true, false, true];
       await storage.setBoolList('test_list', values);

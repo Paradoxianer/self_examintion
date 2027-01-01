@@ -8,14 +8,19 @@ import 'package:self_examination/utils/assessment_calculator.dart';
 import 'package:self_examination/widgets/chart_control_widget.dart';
 
 class ComparisonChartWidget extends StatefulWidget {
-  final List<AssessmentEntry> assessmentHistory;
+  /// Timestamps of all stored entries; determines the selectable periods.
+  final List<DateTime> availableDates;
+  /// Loads the entries of one period. The compared periods usually lie
+  /// outside the range shown by the other charts.
+  final Future<List<AssessmentEntry>> Function(DateTime start, DateTime end) loadRange;
   final List<bool> selectedQuestions;
   final TimeRange currentTimeRange;
   final DateTime referenceDate;
 
   const ComparisonChartWidget({
     super.key,
-    required this.assessmentHistory,
+    required this.availableDates,
+    required this.loadRange,
     required this.selectedQuestions,
     required this.currentTimeRange,
     required this.referenceDate,
@@ -28,11 +33,15 @@ class ComparisonChartWidget extends StatefulWidget {
 class _ComparisonChartWidgetState extends State<ComparisonChartWidget> {
   DateTime? _selectedAnchorA;
   DateTime? _selectedAnchorB;
+  List<AssessmentEntry> _historyA = [];
+  List<AssessmentEntry> _historyB = [];
+  int _loadId = 0;
 
   @override
   void initState() {
     super.initState();
     _resetToDefaults();
+    _loadHistories();
   }
 
   @override
@@ -41,7 +50,33 @@ class _ComparisonChartWidgetState extends State<ComparisonChartWidget> {
     if (oldWidget.currentTimeRange != widget.currentTimeRange || 
         oldWidget.referenceDate != widget.referenceDate) {
       _resetToDefaults();
+      _loadHistories();
+    } else if (!identical(oldWidget.availableDates, widget.availableDates)) {
+      _loadHistories();
     }
+  }
+
+  Future<void> _loadHistories() async {
+    final int loadId = ++_loadId;
+    final range = widget.currentTimeRange;
+    Future<List<AssessmentEntry>> load(DateTime anchor) => widget.loadRange(
+        AssessmentCalculator.getPeriodStart(anchor, range), AssessmentCalculator.getPeriodEnd(anchor, range));
+
+    final results = await Future.wait([load(_selectedAnchorA!), load(_selectedAnchorB!)]);
+    // Ignore results that a newer selection has already overtaken.
+    if (!mounted || loadId != _loadId) return;
+    setState(() {
+      _historyA = results[0];
+      _historyB = results[1];
+    });
+  }
+
+  void _selectAnchors({DateTime? a, DateTime? b}) {
+    setState(() {
+      _selectedAnchorA = a ?? _selectedAnchorA;
+      _selectedAnchorB = b ?? _selectedAnchorB;
+    });
+    _loadHistories();
   }
 
   void _resetToDefaults() {
@@ -62,7 +97,7 @@ class _ComparisonChartWidgetState extends State<ComparisonChartWidget> {
   @override
   Widget build(BuildContext context) {
     final localization = AppLocalizations.of(context)!;
-    if (widget.assessmentHistory.isEmpty) return Center(child: Text(localization.noData));
+    if (widget.availableDates.isEmpty) return Center(child: Text(localization.noData));
 
     return Column(
       children: [
@@ -133,22 +168,14 @@ class _ComparisonChartWidgetState extends State<ComparisonChartWidget> {
   }
 
   List<BarChartGroupData> _getComparisonData(BuildContext context, AppLocalizations localization) {
-    if (widget.assessmentHistory.isEmpty) return [];
-
-    final startA = AssessmentCalculator.getPeriodStart(_selectedAnchorA!, widget.currentTimeRange);
-    final endA = AssessmentCalculator.getPeriodEnd(_selectedAnchorA!, widget.currentTimeRange);
-    final startB = AssessmentCalculator.getPeriodStart(_selectedAnchorB!, widget.currentTimeRange);
-    final endB = AssessmentCalculator.getPeriodEnd(_selectedAnchorB!, widget.currentTimeRange);
-
-    final historyA = widget.assessmentHistory.where((e) => e.timestamp.isAfter(startA.subtract(const Duration(seconds: 1))) && e.timestamp.isBefore(endA.add(const Duration(seconds: 1)))).toList();
-    final historyB = widget.assessmentHistory.where((e) => e.timestamp.isAfter(startB.subtract(const Duration(seconds: 1))) && e.timestamp.isBefore(endB.add(const Duration(seconds: 1)))).toList();
-
+    final historyA = _historyA;
+    final historyB = _historyB;
     if (historyA.isEmpty && historyB.isEmpty) return [];
 
-    final String currentSetKey = widget.assessmentHistory.first.questionSet;
-    final questionSet = localization.questionMap[currentSetKey];
-    final int questionCount = widget.assessmentHistory.first.values.length;
-    
+    final AssessmentEntry sample = (historyB.isNotEmpty ? historyB : historyA).last;
+    final questionSet = localization.questionMap[sample.questionSet];
+    final int questionCount = sample.values.length;
+
     final List<bool> polarities = List.generate(questionCount, (i) => 
       (questionSet != null && i < questionSet.questions.length) ? questionSet.questions[i].isPositive : false
     );
@@ -212,9 +239,9 @@ class _ComparisonChartWidgetState extends State<ComparisonChartWidget> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          _buildDropdown(_selectedAnchorA!, (val) => setState(() => _selectedAnchorA = val), Colors.grey, periods, localization),
+          _buildDropdown(_selectedAnchorA!, (val) => _selectAnchors(a: val), Colors.grey, periods, localization),
           Icon(Icons.compare_arrows, color: Theme.of(context).colorScheme.primary, size: 24),
-          _buildDropdown(_selectedAnchorB!, (val) => setState(() => _selectedAnchorB = val), Theme.of(context).primaryColor, periods, localization),
+          _buildDropdown(_selectedAnchorB!, (val) => _selectAnchors(b: val), Theme.of(context).primaryColor, periods, localization),
         ],
       ),
     );
@@ -223,9 +250,9 @@ class _ComparisonChartWidgetState extends State<ComparisonChartWidget> {
   List<DateTime> _getAvailablePeriods() {
     final Set<String> uniqueKeys = {};
     final List<DateTime> distinctDates = [];
-    for (var entry in widget.assessmentHistory) {
-      String key = _getPeriodKey(entry.timestamp);
-      if (uniqueKeys.add(key)) distinctDates.add(entry.timestamp);
+    for (final date in widget.availableDates) {
+      String key = _getPeriodKey(date);
+      if (uniqueKeys.add(key)) distinctDates.add(date);
     }
     distinctDates.sort((a, b) => b.compareTo(a));
     return distinctDates;

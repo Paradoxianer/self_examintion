@@ -37,6 +37,11 @@ class PrefsAssessmentRepository implements AssessmentRepository {
   }
 
   @override
+  Future<List<DateTime>> loadTimestamps(String questionSet) async {
+    return (await loadAll(questionSet)).map((e) => e.timestamp).toList();
+  }
+
+  @override
   Future<void> clearAll(String questionSet) async {
     for (final key in prefs.getKeys().toList()) {
       if (key.startsWith(questionSet)) {

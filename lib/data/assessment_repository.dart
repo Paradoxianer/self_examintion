@@ -15,5 +15,9 @@ abstract class AssessmentRepository {
 
   Future<List<AssessmentEntry>> loadInRange(String questionSet, DateTime start, DateTime end);
 
+  /// Timestamps of all entries, ascending. Lets the UI offer the available
+  /// periods without decoding every entry's answers and notes.
+  Future<List<DateTime>> loadTimestamps(String questionSet);
+
   Future<void> clearAll(String questionSet);
 }

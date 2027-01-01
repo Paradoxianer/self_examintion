@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:self_examination/localizations/app_localizations.dart';
 import 'package:self_examination/models/assessment_entry.dart';
+import 'package:self_examination/utils/assessment_calculator.dart';
 import 'package:self_examination/utils/local_storage.dart';
 import 'package:self_examination/widgets/chart_control_widget.dart';
 import 'package:self_examination/widgets/comparison_chart.dart';
@@ -21,16 +22,24 @@ class ChartScreen extends StatefulWidget {
 class _ChartScreenState extends State<ChartScreen> {
   final LocalStorage _localStorage = LocalStorage();
   late PageController _pageController;
-  Future<List<AssessmentEntry>>? _historyFuture;
+
+  /// What is on screen; null until the first load has finished.
+  _ChartData? _data;
+  int _loadId = 0;
+  /// Stays set until fresh dates have arrived, even if that load is overtaken.
+  bool _datesOutdated = true;
+  late String _author;
 
   List<bool> _selectedQuestions = [];
+  // The requested window. It can be briefly ahead of [_data] while loading.
   TimeRange _currentTimeRange = TimeRange.all;
-  DateTime _referenceDate = DateTime.now();
+  DateTime? _referenceDate;
   int _currentPage = 0;
 
   @override
   void initState() {
     super.initState();
+    _author = _localStorage.getCurrentAuthor();
     _currentPage = _localStorage.getInt('lastChartIndex', defaultValue: 0);
     _pageController = PageController(initialPage: _currentPage);
     _loadStoredFilters();
@@ -45,15 +54,56 @@ class _ChartScreenState extends State<ChartScreen> {
     super.dispose();
   }
 
-  /// Reloads only when the stored data (or the active question set)
-  /// actually changes. Loading from within build() would re-query the
-  /// database on every filter tap or page swipe (#33).
   void _onAssessmentsChanged() {
-    setState(_loadHistory);
+    _datesOutdated = true;
+    _loadHistory();
   }
 
-  void _loadHistory() {
-    _historyFuture = _localStorage.loadAssessmentEntries();
+  /// Loads the period that is currently selected, filtered by the database
+  /// (#33). Only called when the data or the period changes, never from
+  /// build(), so filter taps and page swipes don't touch the database.
+  Future<void> _loadHistory() async {
+    final int loadId = ++_loadId;
+    final String author = _localStorage.getCurrentAuthor();
+    final bool authorChanged = author != _author;
+
+    final List<DateTime> dates = _datesOutdated ? await _localStorage.loadAssessmentTimestamps() : _data!.availableDates;
+    if (!mounted || loadId != _loadId) return;
+
+    final TimeRange range = _currentTimeRange;
+    final DateTime newestDate = dates.isNotEmpty ? dates.last : DateTime.now();
+    final DateTime referenceDate = authorChanged ? newestDate : _referenceDate ?? newestDate;
+    final List<AssessmentEntry> history = range == TimeRange.all
+        ? await _localStorage.loadAssessmentEntries()
+        : await _localStorage.loadAssessmentEntriesInRange(
+            AssessmentCalculator.getPeriodStart(referenceDate, range),
+            AssessmentCalculator.getPeriodEnd(referenceDate, range),
+          );
+    // A newer request (e.g. fast tapping through weeks) wins.
+    if (!mounted || loadId != _loadId) return;
+
+    setState(() {
+      _datesOutdated = false;
+      if (authorChanged) {
+        _author = author;
+        _selectedQuestions = [];
+      }
+      _referenceDate = referenceDate;
+      _data = _ChartData(availableDates: dates, history: history, range: range, referenceDate: referenceDate);
+      // Without a reference date the newest entry's period is loaded, so the
+      // first load of a question set always has an entry to size this by.
+      if (_selectedQuestions.isEmpty && history.isNotEmpty) {
+        final int length = history.last.values.length + 1;
+        final saved = _localStorage.getBoolList('chartSelectedQuestions_$author');
+        _selectedQuestions = saved?.length == length ? saved! : List.filled(length, true);
+      }
+    });
+  }
+
+  void _showPeriod(TimeRange range, DateTime? referenceDate) {
+    _currentTimeRange = range;
+    _referenceDate = referenceDate;
+    _loadHistory();
   }
 
   void _loadStoredFilters() {
@@ -73,91 +123,66 @@ class _ChartScreenState extends State<ChartScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<AssessmentEntry>>(
-      future: _historyFuture,
-      builder: (context, snapshot) {
-        final history = snapshot.data ?? [];
-        final localization = AppLocalizations.of(context)!;
+    final data = _data;
+    if (data == null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
 
-        if (snapshot.connectionState == ConnectionState.waiting && history.isEmpty) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
+    if (data.availableDates.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(title: const QuestionSetSelection()),
+        body: Center(child: Text(AppLocalizations.of(context)!.noHistory)),
+      );
+    }
 
-        if (history.isEmpty) {
-          return Scaffold(
-            appBar: AppBar(title: const QuestionSetSelection()),
-            body: Center(child: Text(localization.noHistory)),
-          );
-        }
-
-        // Sync selectedQuestions with the current author's specific settings
-        final authorKey = _localStorage.getCurrentAuthor();
-        final int expectedLength = history[0].values.length + 1;
-        final String storageKey = 'chartSelectedQuestions_$authorKey';
-
-        // Check if we need to switch or initialize the selection list
-        if (_selectedQuestions.length != expectedLength) {
-          List<bool>? savedSelection = _localStorage.getBoolList(storageKey);
-
-          if (savedSelection != null && savedSelection.length == expectedLength) {
-            _selectedQuestions = savedSelection;
-          } else {
-            // Default: all selected for a new or uninitialized set
-            _selectedQuestions = List.generate(expectedLength, (index) => true);
-          }
-          _referenceDate = history.last.timestamp;
-        }
-
-        return Scaffold(
-          appBar: AppBar(
-            title: const QuestionSetSelection(),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.settings),
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(builder: (context) => SettingsScreen()),
-                  );
-                },
-              ),
-            ],
-          ),
-          body: OrientationBuilder(
-            builder: (context, orientation) {
-              return orientation == Orientation.portrait
-                  ? Column(
-                      children: [
-                        _buildChartCarousel(history),
-                        _buildPageIndicator(),
-                        const Divider(height: 1),
-                        Expanded(flex: 3, child: _buildControls(history)),
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        Expanded(
-                          flex: 6,
-                          child: Column(
-                            children: [
-                              Expanded(child: _buildChartCarousel(history)),
-                              _buildPageIndicator(),
-                            ],
-                          ),
-                        ),
-                        const VerticalDivider(width: 1),
-                        Expanded(flex: 4, child: _buildControls(history)),
-                      ],
-                    );
+    return Scaffold(
+      appBar: AppBar(
+        title: const QuestionSetSelection(),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (context) => SettingsScreen()),
+              );
             },
           ),
-        );
-      },
+        ],
+      ),
+      body: OrientationBuilder(
+        builder: (context, orientation) {
+          return orientation == Orientation.portrait
+              ? Column(
+                  children: [
+                    _buildChartCarousel(data),
+                    _buildPageIndicator(),
+                    const Divider(height: 1),
+                    Expanded(flex: 3, child: _buildControls(data)),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      flex: 6,
+                      child: Column(
+                        children: [
+                          Expanded(child: _buildChartCarousel(data)),
+                          _buildPageIndicator(),
+                        ],
+                      ),
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(flex: 4, child: _buildControls(data)),
+                  ],
+                );
+        },
+      ),
     );
   }
 
-  Widget _buildChartCarousel(List<AssessmentEntry> history) {
+  Widget _buildChartCarousel(_ChartData data) {
     return SizedBox(
       height: 300,
       child: Stack(
@@ -170,22 +195,23 @@ class _ChartScreenState extends State<ChartScreen> {
             },
             children: [
               TimeChartWidget(
-                assessmentHistory: history,
+                assessmentHistory: data.history,
                 selectedQuestions: _selectedQuestions,
-                currentTimeRange: _currentTimeRange,
-                referenceDate: _referenceDate,
+                currentTimeRange: data.range,
+                referenceDate: data.referenceDate,
               ),
               ComparisonChartWidget(
-                assessmentHistory: history,
+                availableDates: data.availableDates,
+                loadRange: _localStorage.loadAssessmentEntriesInRange,
                 selectedQuestions: _selectedQuestions,
-                currentTimeRange: _currentTimeRange,
-                referenceDate: _referenceDate,
+                currentTimeRange: data.range,
+                referenceDate: data.referenceDate,
               ),
               RadarChartWidget(
-                assessmentHistory: history,
+                assessmentHistory: data.history,
                 selectedQuestions: _selectedQuestions,
-                currentTimeRange: _currentTimeRange,
-                referenceDate: _referenceDate,
+                currentTimeRange: data.range,
+                referenceDate: data.referenceDate,
               ),
             ],
           ),
@@ -247,12 +273,12 @@ class _ChartScreenState extends State<ChartScreen> {
     );
   }
 
-  Widget _buildControls(List<AssessmentEntry> history) {
+  Widget _buildControls(_ChartData data) {
     return ChartControlWidget(
-      assessmentHistory: history,
+      assessmentHistory: data.history,
       selectedQuestions: _selectedQuestions,
-      currentTimeRange: _currentTimeRange,
-      referenceDate: _referenceDate,
+      currentTimeRange: data.range,
+      referenceDate: data.referenceDate,
       showAverage: true,
       onQuestionToggle: (index, value) {
         setState(() => _selectedQuestions[index] = value);
@@ -267,36 +293,42 @@ class _ChartScreenState extends State<ChartScreen> {
         _saveSettings();
       },
       onTimeRangeChange: (range) {
-        setState(() {
-          _currentTimeRange = range;
-          _referenceDate = history.isNotEmpty ? history.last.timestamp : DateTime.now();
-        });
+        _showPeriod(range, null);
         _saveSettings();
       },
       onNavigateTime: (next) {
-        setState(() {
-          int factor = next ? 1 : -1;
-          switch (_currentTimeRange) {
-            case TimeRange.twoDays:
-              _referenceDate = DateTime(_referenceDate.year, _referenceDate.month, _referenceDate.day + 2 * factor);
-              break;
-            case TimeRange.week:
-              _referenceDate = DateTime(_referenceDate.year, _referenceDate.month, _referenceDate.day + 7 * factor);
-              break;
-            case TimeRange.month:
-              _referenceDate = DateTime(_referenceDate.year, _referenceDate.month + factor, 1);
-              break;
-            case TimeRange.year:
-              _referenceDate = DateTime(_referenceDate.year + factor, 1, 1);
-              break;
-            case TimeRange.all:
-              break;
-          }
-        });
+        final int step = next ? 1 : -1;
+        final DateTime date = _referenceDate ?? data.referenceDate;
+        switch (_currentTimeRange) {
+          case TimeRange.twoDays:
+            _showPeriod(_currentTimeRange, DateTime(date.year, date.month, date.day + 2 * step));
+          case TimeRange.week:
+            _showPeriod(_currentTimeRange, DateTime(date.year, date.month, date.day + 7 * step));
+          case TimeRange.month:
+            _showPeriod(_currentTimeRange, DateTime(date.year, date.month + step, 1));
+          case TimeRange.year:
+            _showPeriod(_currentTimeRange, DateTime(date.year + step, 1, 1));
+          case TimeRange.all:
+            break;
+        }
       },
-      onTodayPressed: () {
-        setState(() => _referenceDate = history.isNotEmpty ? history.last.timestamp : DateTime.now());
-      },
+      onTodayPressed: () => _showPeriod(_currentTimeRange, null),
     );
   }
+}
+
+/// A loaded period together with the filter it was loaded for, so charts
+/// never render entries of one period with the axes of another.
+class _ChartData {
+  final List<DateTime> availableDates;
+  final List<AssessmentEntry> history;
+  final TimeRange range;
+  final DateTime referenceDate;
+
+  const _ChartData({
+    required this.availableDates,
+    required this.history,
+    required this.range,
+    required this.referenceDate,
+  });
 }

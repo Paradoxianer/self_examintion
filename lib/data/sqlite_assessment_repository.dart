@@ -90,6 +90,19 @@ class SqliteAssessmentRepository implements AssessmentRepository {
   }
 
   @override
+  Future<List<DateTime>> loadTimestamps(String questionSet) async {
+    final db = await _open();
+    final rows = await db.query(
+      _tableName,
+      columns: ['timestamp'],
+      where: 'question_set = ?',
+      whereArgs: [questionSet],
+      orderBy: 'timestamp ASC',
+    );
+    return rows.map((row) => DateTime.parse(row['timestamp'] as String)).toList();
+  }
+
+  @override
   Future<void> clearAll(String questionSet) async {
     final db = await _open();
     await db.delete(_tableName, where: 'question_set = ?', whereArgs: [questionSet]);

@@ -175,6 +175,11 @@ class LocalStorage {
     return await _assessmentRepository?.loadInRange(_currentAuthor, start, end) ?? [];
   }
 
+  /// Timestamps of all entries of the current author, ascending.
+  Future<List<DateTime>> loadAssessmentTimestamps() async {
+    return await _assessmentRepository?.loadTimestamps(_currentAuthor) ?? [];
+  }
+
   Future<void> clearAllAssesmentEntries() async {
     await _assessmentRepository?.clearAll(_currentAuthor);
     assessmentNotifier.notify();

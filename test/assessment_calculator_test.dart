@@ -63,7 +63,7 @@ void main() {
       test('week range spans Monday 00:00 to Sunday 23:59:59 regardless of time of day', () {
         final mondayEvening = DateTime(2024, 3, 18, 19, 30);
         expect(AssessmentCalculator.getPeriodStart(mondayEvening, TimeRange.week), DateTime(2024, 3, 18));
-        expect(AssessmentCalculator.getPeriodEnd(mondayEvening, TimeRange.week), DateTime(2024, 3, 24, 23, 59, 59));
+        expect(AssessmentCalculator.getPeriodEnd(mondayEvening, TimeRange.week), DateTime(2024, 3, 24, 23, 59, 59, 999, 999));
       });
     });
   });
