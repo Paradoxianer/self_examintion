@@ -1,0 +1,8 @@
+New in version 1.1:
+• General note: record how you are doing with every assessment
+• Reminders: daily, weekly or monthly
+• Tap a chart point to see its notes – and the other way round
+• Notes match the selected time range
+• The app lock now protects every screen
+• The week view reliably starts on Monday
+• Faster charts thanks to a new database

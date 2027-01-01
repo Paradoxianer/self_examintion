@@ -1,0 +1,8 @@
+Neu in Version 1.1:
+• Gesamtnotiz: Halte zu jeder Selbstprüfung fest, wie es dir geht
+• Erinnerungen: täglich, wöchentlich oder monatlich
+• Diagrammpunkt antippen und die passenden Notizen sehen – und umgekehrt
+• Notizen passend zum gewählten Zeitraum
+• App-Sperre schützt jetzt alle Seiten
+• Wochenansicht beginnt zuverlässig am Montag
+• Schnellere Diagramme dank neuer Datenbank
