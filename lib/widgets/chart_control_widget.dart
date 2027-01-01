@@ -57,6 +57,9 @@ class ChartControlWidget extends StatelessWidget {
 
     if (questionSet == null) return const SizedBox.shrink();
 
+    // Computed once per build and shared by all cards; each card used to
+    // re-filter the full history itself.
+    final visibleHistory = _visibleHistory;
     final int questionCount = questionSet.questions.length;
     final int itemCount = showAverage ? questionCount + 1 : questionCount;
 
@@ -72,12 +75,12 @@ class ChartControlWidget extends StatelessWidget {
             itemCount: itemCount,
             itemBuilder: (context, index) {
               if (showAverage && index == questionCount) {
-                return _buildAverageCard(context, localization, index);
+                return _buildAverageCard(context, localization, index, visibleHistory);
               }
               // Safety check to prevent index out of bounds during set transitions
               if (index >= questionCount) return const SizedBox.shrink();
               
-              return _buildQuestionCard(context, index, questionSet.questions[index].text);
+              return _buildQuestionCard(context, index, questionSet.questions[index].text, visibleHistory);
             },
           ),
         ),
@@ -144,11 +147,11 @@ class ChartControlWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildQuestionCard(BuildContext context, int qIndex, String questionText) {
+  Widget _buildQuestionCard(BuildContext context, int qIndex, String questionText, List<AssessmentEntry> visibleHistory) {
     final color = globalColorMap[qIndex + 1] ?? Colors.grey;
     final isSelected = qIndex < selectedQuestions.length ? selectedQuestions[qIndex] : false;
 
-    final questionNotes = _visibleHistory
+    final questionNotes = visibleHistory
         .where((entry) =>
             qIndex < entry.questionNotes.length &&
             entry.questionNotes[qIndex] != null &&
@@ -218,11 +221,11 @@ class ChartControlWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildAverageCard(BuildContext context, AppLocalizations localization, int avgIndex) {
+  Widget _buildAverageCard(BuildContext context, AppLocalizations localization, int avgIndex, List<AssessmentEntry> visibleHistory) {
     final bool isSelected = avgIndex < selectedQuestions.length ? selectedQuestions[avgIndex] : false;
     const color = Colors.red;
 
-    final generalNotes = _visibleHistory
+    final generalNotes = visibleHistory
         .where((entry) => entry.note != null && entry.note!.isNotEmpty)
         .map((entry) => {
               'date': entry.timestamp,

@@ -23,6 +23,11 @@ class LocalStorage {
 
   final ActivityNotifier assessmentNotifier = ActivityNotifier();
   final ActivityNotifier settingsNotifier = ActivityNotifier();
+  /// Fires only when the app language changes. Kept separate from
+  /// [settingsNotifier] because the root MaterialApp listens to it: every
+  /// other settings write (e.g. chart filters on each checkbox tap) would
+  /// otherwise rebuild the entire app.
+  final ActivityNotifier localeNotifier = ActivityNotifier();
 
   factory LocalStorage() {
     return _singleton;
@@ -105,6 +110,7 @@ class LocalStorage {
     } else {
       await _prefs?.setString('languageCode', locale.languageCode);
     }
+    localeNotifier.notify();
     settingsNotifier.notify();
   }
 

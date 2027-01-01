@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:ui' show Locale;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:self_examination/utils/local_storage.dart';
 import 'package:self_examination/models/assessment_entry.dart';
@@ -142,6 +143,24 @@ void main() {
 
       storage.setCurrentAuthor('New Author');
       expect(notified, true);
+    });
+
+    test('localeNotifier fires on language change only, not on other settings', () async {
+      int localeNotifications = 0;
+      void listener() => localeNotifications++;
+      storage.localeNotifier.addListener(listener);
+
+      // Chart filter writes happen on every tap; they must not rebuild the
+      // root MaterialApp (#33 follow-up).
+      await storage.setBool('someFlag', true);
+      await storage.setInt('lastChartIndex', 2);
+      await storage.setString('chartTimeRange', 'TimeRange.week');
+      expect(localeNotifications, 0);
+
+      await storage.setLocale(const Locale('de'));
+      expect(localeNotifications, 1);
+
+      storage.localeNotifier.removeListener(listener);
     });
   });
 }

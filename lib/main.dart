@@ -12,7 +12,6 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final localStorage = LocalStorage();
   await localStorage.initialize();
-  await localStorage.loadCurrentAutor();
   runApp(const MyApp());
 }
 
@@ -24,7 +23,7 @@ class MyApp extends StatelessWidget {
     final localStorage = LocalStorage();
     
     return ListenableBuilder(
-      listenable: localStorage.settingsNotifier,
+      listenable: localStorage.localeNotifier,
       builder: (context, _) {
         return MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,

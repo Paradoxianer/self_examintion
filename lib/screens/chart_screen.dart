@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:self_examination/localizations/app_localizations.dart';
 import 'package:self_examination/models/assessment_entry.dart';
@@ -36,6 +35,21 @@ class _ChartScreenState extends State<ChartScreen> {
     _pageController = PageController(initialPage: _currentPage);
     _loadStoredFilters();
     _loadHistory();
+    _localStorage.assessmentNotifier.addListener(_onAssessmentsChanged);
+  }
+
+  @override
+  void dispose() {
+    _localStorage.assessmentNotifier.removeListener(_onAssessmentsChanged);
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  /// Reloads only when the stored data (or the active question set)
+  /// actually changes. Loading from within build() would re-query the
+  /// database on every filter tap or page swipe (#33).
+  void _onAssessmentsChanged() {
+    setState(_loadHistory);
   }
 
   void _loadHistory() {
@@ -45,10 +59,7 @@ class _ChartScreenState extends State<ChartScreen> {
   void _loadStoredFilters() {
     String? savedRange = _localStorage.getString('chartTimeRange');
     if (savedRange != null) {
-      _currentTimeRange = TimeRange.values.firstWhere(
-        (e) => e.toString() == savedRange, 
-        orElse: () => TimeRange.all
-      );
+      _currentTimeRange = TimeRange.values.firstWhere((e) => e.toString() == savedRange, orElse: () => TimeRange.all);
     }
   }
 
@@ -62,93 +73,85 @@ class _ChartScreenState extends State<ChartScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _localStorage.assessmentNotifier,
-      builder: (context, _) {
-        // Refresh future when assessment changes
-        _loadHistory();
-        
-        return FutureBuilder<List<AssessmentEntry>>(
-          future: _historyFuture,
-          builder: (context, snapshot) {
-            final history = snapshot.data ?? [];
-            final localization = AppLocalizations.of(context)!;
+    return FutureBuilder<List<AssessmentEntry>>(
+      future: _historyFuture,
+      builder: (context, snapshot) {
+        final history = snapshot.data ?? [];
+        final localization = AppLocalizations.of(context)!;
 
-            if (snapshot.connectionState == ConnectionState.waiting && history.isEmpty) {
-              return const Scaffold(
-                body: Center(child: CircularProgressIndicator()),
-              );
-            }
+        if (snapshot.connectionState == ConnectionState.waiting && history.isEmpty) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
 
-            if (history.isEmpty) {
-              return Scaffold(
-                appBar: AppBar(title: const QuestionSetSelection()),
-                body: Center(child: Text(localization.noHistory)),
-              );
-            }
+        if (history.isEmpty) {
+          return Scaffold(
+            appBar: AppBar(title: const QuestionSetSelection()),
+            body: Center(child: Text(localization.noHistory)),
+          );
+        }
 
-            // Sync selectedQuestions with the current author's specific settings
-            final authorKey = _localStorage.getCurrentAuthor();
-            final int expectedLength = history[0].values.length + 1;
-            final String storageKey = 'chartSelectedQuestions_$authorKey';
-            
-            // Check if we need to switch or initialize the selection list
-            if (_selectedQuestions.length != expectedLength) {
-              List<bool>? savedSelection = _localStorage.getBoolList(storageKey);
-              
-              if (savedSelection != null && savedSelection.length == expectedLength) {
-                _selectedQuestions = savedSelection;
-              } else {
-                // Default: all selected for a new or uninitialized set
-                _selectedQuestions = List.generate(expectedLength, (index) => true);
-              }
-              _referenceDate = history.last.timestamp;
-            }
+        // Sync selectedQuestions with the current author's specific settings
+        final authorKey = _localStorage.getCurrentAuthor();
+        final int expectedLength = history[0].values.length + 1;
+        final String storageKey = 'chartSelectedQuestions_$authorKey';
 
-            return Scaffold(
-              appBar: AppBar(
-                title: const QuestionSetSelection(),
-                actions: [
-                  IconButton(
-                    icon: const Icon(Icons.settings),
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (context) => SettingsScreen()),
-                      );
-                    },
-                  ),
-                ],
-              ),
-              body: OrientationBuilder(
-                builder: (context, orientation) {
-                  return orientation == Orientation.portrait
-                      ? Column(
-                          children: [
-                            _buildChartCarousel(history),
-                            _buildPageIndicator(),
-                            const Divider(height: 1),
-                            Expanded(flex: 3, child: _buildControls(history)),
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            Expanded(
-                              flex: 6,
-                              child: Column(
-                                children: [
-                                  Expanded(child: _buildChartCarousel(history)),
-                                  _buildPageIndicator(),
-                                ],
-                              ),
-                            ),
-                            const VerticalDivider(width: 1),
-                            Expanded(flex: 4, child: _buildControls(history)),
-                          ],
-                        );
+        // Check if we need to switch or initialize the selection list
+        if (_selectedQuestions.length != expectedLength) {
+          List<bool>? savedSelection = _localStorage.getBoolList(storageKey);
+
+          if (savedSelection != null && savedSelection.length == expectedLength) {
+            _selectedQuestions = savedSelection;
+          } else {
+            // Default: all selected for a new or uninitialized set
+            _selectedQuestions = List.generate(expectedLength, (index) => true);
+          }
+          _referenceDate = history.last.timestamp;
+        }
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const QuestionSetSelection(),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.settings),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (context) => SettingsScreen()),
+                  );
                 },
               ),
-            );
-          },
+            ],
+          ),
+          body: OrientationBuilder(
+            builder: (context, orientation) {
+              return orientation == Orientation.portrait
+                  ? Column(
+                      children: [
+                        _buildChartCarousel(history),
+                        _buildPageIndicator(),
+                        const Divider(height: 1),
+                        Expanded(flex: 3, child: _buildControls(history)),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          flex: 6,
+                          child: Column(
+                            children: [
+                              Expanded(child: _buildChartCarousel(history)),
+                              _buildPageIndicator(),
+                            ],
+                          ),
+                        ),
+                        const VerticalDivider(width: 1),
+                        Expanded(flex: 4, child: _buildControls(history)),
+                      ],
+                    );
+            },
+          ),
         );
       },
     );
@@ -188,27 +191,33 @@ class _ChartScreenState extends State<ChartScreen> {
           ),
           // Navigation arrows remain the same...
           if (_currentPage > 0)
-            _buildNavArrow(Icons.chevron_left, Alignment.centerLeft, () => _pageController.previousPage(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
-            )),
+            _buildNavArrow(
+                Icons.chevron_left,
+                Alignment.centerLeft,
+                () => _pageController.previousPage(
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeInOut,
+                    )),
           if (_currentPage < 2)
-            _buildNavArrow(Icons.chevron_right, Alignment.centerRight, () => _pageController.nextPage(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
-            )),
+            _buildNavArrow(
+                Icons.chevron_right,
+                Alignment.centerRight,
+                () => _pageController.nextPage(
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeInOut,
+                    )),
         ],
       ),
     );
   }
 
   Widget _buildNavArrow(IconData icon, Alignment alignment, VoidCallback onPressed) {
-     return Align(
+    return Align(
       alignment: alignment,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4.0),
         child: CircleAvatar(
-          backgroundColor: Theme.of(context).colorScheme.surface.withOpacity(0.5),
+          backgroundColor: Theme.of(context).colorScheme.surface.withValues(alpha: 0.5),
           child: IconButton(
             icon: Icon(icon),
             onPressed: onPressed,
@@ -227,7 +236,8 @@ class _ChartScreenState extends State<ChartScreen> {
             3,
             (index) => Container(
                   margin: const EdgeInsets.symmetric(horizontal: 4),
-                  width: 8, height: 8,
+                  width: 8,
+                  height: 8,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: _currentPage == index ? Theme.of(context).primaryColor : Colors.grey.shade300,
