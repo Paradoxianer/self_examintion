@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:self_examination/localizations/app_localizations.dart';
 
 /// A persistent free-text field below the question list, used to journal
-/// the overall spiritual state or context of the day for this assessment.
+/// anything about the day. Deliberately has no hint text, so it doesn't
+/// suggest what belongs here.
 class GeneralNoteCard extends StatelessWidget {
   final TextEditingController controller;
 
@@ -33,10 +34,9 @@ class GeneralNoteCard extends StatelessWidget {
             const SizedBox(height: 8),
             TextField(
               controller: controller,
-              decoration: InputDecoration(
-                hintText: localization.generalNoteHint,
+              decoration: const InputDecoration(
                 isDense: true,
-                border: const OutlineInputBorder(),
+                border: OutlineInputBorder(),
               ),
               maxLines: null,
               minLines: 3,
