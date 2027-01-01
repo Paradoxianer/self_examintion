@@ -79,6 +79,8 @@ class TimeChartWidget extends StatelessWidget {
             ],
           ),
           lineTouchData: LineTouchData(
+            // The default of 10 is too small to hit with a finger; the nearest point still wins.
+            touchSpotThreshold: 24,
             touchCallback: (event, response) {
               final spots = response?.lineBarSpots;
               if (event is! FlTapUpEvent || spots == null || spots.isEmpty) return;
