@@ -16,34 +16,46 @@ void main() async {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  /// Overrides the stored language; used by the demo entry point.
+  final Locale? forcedLocale;
+
+  const MyApp({super.key, this.forcedLocale});
 
   @override
   Widget build(BuildContext context) {
     final localStorage = LocalStorage();
-    
+
     return ListenableBuilder(
       listenable: localStorage.localeNotifier,
       builder: (context, _) {
         return MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            locale: localStorage.locale,
-            debugShowCheckedModeBanner: false,
-            theme: ThemeData(
-              useMaterial3: true,
-              colorSchemeSeed: Colors.blue,
-            ),
-            home: const AuthWrapper());
-      }
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: forcedLocale ?? localStorage.locale,
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            useMaterial3: true,
+            colorSchemeSeed: Colors.blue,
+          ),
+          // The lock sits above the Navigator (not as `home`) so it covers
+          // every pushed route — charts, assessment, settings — too.
+          builder: (context, child) => AuthWrapper(child: child ?? const SizedBox.shrink()),
+          home: const HomeScreen(),
+        );
+      },
     );
   }
 }
 
-/// A wrapper widget that handles initial authentication and app lifecycle
-/// to secure the app when it enters the background.
+/// Guards the whole app with the optional biometric/PIN lock.
+///
+/// Placed via [MaterialApp.builder] so it wraps the Navigator: when locked,
+/// the lock screen covers all routes. The app underneath stays mounted
+/// (just offstage) so unsaved input survives a trip to the background.
 class AuthWrapper extends StatefulWidget {
-  const AuthWrapper({super.key});
+  final Widget child;
+
+  const AuthWrapper({super.key, required this.child});
 
   @override
   State<AuthWrapper> createState() => _AuthWrapperState();
@@ -53,6 +65,12 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
   final SecurityService _securityService = SecurityService();
   bool _isAuthenticated = false;
   bool _isChecking = true;
+  /// The app content is only built after the first unlock, so nothing
+  /// (e.g. first-start dialogs) runs behind the initial lock screen.
+  bool _hasUnlockedOnce = false;
+  /// The system auth dialog itself can cause lifecycle changes; this keeps
+  /// those from triggering a second, overlapping prompt.
+  bool _authInProgress = false;
 
   @override
   void initState() {
@@ -69,64 +87,87 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Re-authenticate when the app comes to the foreground
-    if (state == AppLifecycleState.resumed) {
+    if (!_securityService.isSecurityEnabled() || _authInProgress) return;
+
+    if (state == AppLifecycleState.paused) {
+      setState(() => _isAuthenticated = false);
+    } else if (state == AppLifecycleState.resumed && !_isAuthenticated) {
       _checkAuth();
-    } else if (state == AppLifecycleState.paused) {
-      // Lock the app when it goes to the background
-      setState(() {
-        _isAuthenticated = false;
-      });
     }
   }
 
   Future<void> _checkAuth() async {
-    // If security is disabled, we are "authenticated" by default
     if (!_securityService.isSecurityEnabled()) {
-      setState(() {
-        _isAuthenticated = true;
-        _isChecking = false;
-      });
+      setState(_unlock);
       return;
     }
+    if (_authInProgress) return;
 
-    setState(() {
-      _isChecking = true;
-    });
+    _authInProgress = true;
+    setState(() => _isChecking = true);
 
-    // We need a context to get the localization
+    // Needs a built context for the localized prompt text.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      
-      final localization = AppLocalizations.of(context);
-      final String reason = localization?.unlock ?? 'Please authenticate to access your data';
-      
-      bool success = await _securityService.authenticate(localizedReason: reason);
-      
-      if (mounted) {
-        setState(() {
-          _isAuthenticated = success;
+      final String reason = AppLocalizations.of(context)?.unlock ?? 'Please authenticate to access your data';
+
+      final bool success = await _securityService.authenticate(localizedReason: reason);
+      _authInProgress = false;
+
+      if (!mounted) return;
+      setState(() {
+        if (success) {
+          _unlock();
+        } else {
+          _isAuthenticated = false;
           _isChecking = false;
-        });
-      }
+        }
+      });
     });
+  }
+
+  void _unlock() {
+    _isAuthenticated = true;
+    _isChecking = false;
+    _hasUnlockedOnce = true;
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isChecking) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
-    }
+    final bool locked = !_isAuthenticated;
 
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (_hasUnlockedOnce)
+          Offstage(
+            offstage: locked,
+            // Offstage alone would leave a focused text field typeable.
+            child: ExcludeFocus(excluding: locked, child: widget.child),
+          ),
+        if (locked) _isChecking ? const _CheckingScreen() : _LockScreen(onUnlock: _checkAuth),
+      ],
+    );
+  }
+}
+
+class _CheckingScreen extends StatelessWidget {
+  const _CheckingScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
+  }
+}
+
+class _LockScreen extends StatelessWidget {
+  final VoidCallback onUnlock;
+
+  const _LockScreen({required this.onUnlock});
+
+  @override
+  Widget build(BuildContext context) {
     final localization = AppLocalizations.of(context)!;
-
-    if (_isAuthenticated) {
-      return HomeScreen();
-    }
-
-    // Lock screen if authentication failed
     return Scaffold(
       body: Center(
         child: Column(
@@ -140,7 +181,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 32),
             ElevatedButton.icon(
-              onPressed: _checkAuth,
+              onPressed: onUnlock,
               icon: const Icon(Icons.fingerprint),
               label: Text(localization.unlock),
             ),

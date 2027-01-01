@@ -51,8 +51,8 @@ class _ComparisonChartWidgetState extends State<ComparisonChartWidget> {
 
   DateTime _calculateDefaultPrevious(DateTime date) {
     switch (widget.currentTimeRange) {
-      case TimeRange.twoDays: return date.subtract(const Duration(days: 2));
-      case TimeRange.week: return date.subtract(const Duration(days: 7));
+      case TimeRange.twoDays: return DateTime(date.year, date.month, date.day - 2);
+      case TimeRange.week: return DateTime(date.year, date.month, date.day - 7);
       case TimeRange.month: return DateTime(date.year, date.month - 1, 1);
       case TimeRange.year: return DateTime(date.year - 1, 1, 1);
       case TimeRange.all: return date;
@@ -234,7 +234,10 @@ class _ComparisonChartWidgetState extends State<ComparisonChartWidget> {
   String _getPeriodKey(DateTime date) {
     switch (widget.currentTimeRange) {
       case TimeRange.twoDays: return "${date.year}-${date.month}-${date.day}";
-      case TimeRange.week: return "${date.year}-W${AssessmentCalculator.getIsoWeek(date)}";
+      case TimeRange.week: 
+        // Keyed by Monday: year + week number would split the week around New Year.
+        final monday = AssessmentCalculator.getPeriodStart(date, TimeRange.week);
+        return "W${monday.year}-${monday.month}-${monday.day}";
       case TimeRange.month: return "${date.year}-${date.month}";
       case TimeRange.year: return "${date.year}";
       default: return "all";

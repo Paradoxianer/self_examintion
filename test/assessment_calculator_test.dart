@@ -55,8 +55,15 @@ void main() {
       test('getIsoWeek should return correct week number', () {
         // 2024-01-01 is a Monday, Week 1
         expect(AssessmentCalculator.getIsoWeek(DateTime(2024, 1, 1)), 1);
-        // 2024-12-31 is a Tuesday, Week 53 (leap year)
-        expect(AssessmentCalculator.getIsoWeek(DateTime(2024, 12, 31)), 53);
+        // ISO 8601: 2024-12-31 already belongs to week 1 of 2025
+        expect(AssessmentCalculator.getIsoWeek(DateTime(2024, 12, 31)), 1);
+        expect(AssessmentCalculator.getIsoWeek(DateTime(2027, 1, 1)), 53);
+      });
+
+      test('week range spans Monday 00:00 to Sunday 23:59:59 regardless of time of day', () {
+        final mondayEvening = DateTime(2024, 3, 18, 19, 30);
+        expect(AssessmentCalculator.getPeriodStart(mondayEvening, TimeRange.week), DateTime(2024, 3, 18));
+        expect(AssessmentCalculator.getPeriodEnd(mondayEvening, TimeRange.week), DateTime(2024, 3, 24, 23, 59, 59));
       });
     });
   });

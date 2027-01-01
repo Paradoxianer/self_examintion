@@ -278,10 +278,10 @@ class _ChartScreenState extends State<ChartScreen> {
           int factor = next ? 1 : -1;
           switch (_currentTimeRange) {
             case TimeRange.twoDays:
-              _referenceDate = _referenceDate.add(Duration(days: 2 * factor));
+              _referenceDate = DateTime(_referenceDate.year, _referenceDate.month, _referenceDate.day + 2 * factor);
               break;
             case TimeRange.week:
-              _referenceDate = _referenceDate.add(Duration(days: 7 * factor));
+              _referenceDate = DateTime(_referenceDate.year, _referenceDate.month, _referenceDate.day + 7 * factor);
               break;
             case TimeRange.month:
               _referenceDate = DateTime(_referenceDate.year, _referenceDate.month + factor, 1);

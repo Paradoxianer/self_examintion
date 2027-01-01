@@ -1,4 +1,3 @@
-import 'package:intl/intl.dart';
 import 'package:self_examination/models/assessment_entry.dart';
 import 'package:self_examination/data/self_assesment_questions.dart';
 import 'package:self_examination/widgets/chart_control_widget.dart';
@@ -91,7 +90,7 @@ class AssessmentCalculator {
   static DateTime getPeriodStart(DateTime d, TimeRange range) {
     switch (range) {
       case TimeRange.twoDays: return DateTime(d.year, d.month, d.day - 1);
-      case TimeRange.week: return d.subtract(Duration(days: d.weekday - 1));
+      case TimeRange.week: return DateTime(d.year, d.month, d.day - (d.weekday - 1));
       case TimeRange.month: return DateTime(d.year, d.month, 1);
       case TimeRange.year: return DateTime(d.year, 1, 1);
       case TimeRange.all: return DateTime(2000); 
@@ -102,16 +101,18 @@ class AssessmentCalculator {
     final start = getPeriodStart(d, range);
     switch (range) {
       case TimeRange.twoDays: return DateTime(d.year, d.month, d.day, 23, 59, 59);
-      case TimeRange.week: return start.add(const Duration(days: 6, hours: 23, minutes: 59, seconds: 59));
+      case TimeRange.week: return DateTime(start.year, start.month, start.day + 6, 23, 59, 59);
       case TimeRange.month: return DateTime(d.year, d.month + 1, 0, 23, 59, 59);
       case TimeRange.year: return DateTime(d.year, 12, 31, 23, 59, 59);
       case TimeRange.all: return DateTime.now();
     }
   }
 
+  /// ISO 8601 week number: a week belongs to the year its Thursday falls in.
+  /// Uses UTC so daylight saving changes can't shorten a day.
   static int getIsoWeek(DateTime date) {
-    int days = date.difference(DateTime(date.year, 1, 1)).inDays;
-    return ((days - date.weekday + 10) / 7).floor();
+    final thursday = DateTime.utc(date.year, date.month, date.day + 4 - date.weekday);
+    return thursday.difference(DateTime.utc(thursday.year, 1, 1)).inDays ~/ 7 + 1;
   }
 
   /// Escapes CSV special characters in user notes.

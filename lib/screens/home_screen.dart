@@ -8,6 +8,8 @@ import 'package:self_examination/utils/local_storage.dart';
 import 'package:self_examination/widgets/dsgvo_dialog.dart';
 
 class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
   @override
   _HomeScreenState createState() => _HomeScreenState();
 }

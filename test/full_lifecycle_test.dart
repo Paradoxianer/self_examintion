@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:self_examination/main.dart';
+import 'package:self_examination/screens/home_screen.dart';
 import 'package:self_examination/screens/assessment_screen.dart';
 import 'package:self_examination/screens/chart_screen.dart';
 import 'package:self_examination/utils/local_storage.dart';
 import 'package:self_examination/widgets/question_card.dart';
 import 'package:self_examination/localizations/app_localizations.dart';
+
+Widget _withLock(BuildContext context, Widget? child) => AuthWrapper(child: child!);
 
 void main() {
   setUp(() async {
@@ -25,7 +28,8 @@ void main() {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       locale: Locale('de'),
-      home: AuthWrapper(),
+      builder: _withLock,
+      home: HomeScreen(),
     );
   }
 
